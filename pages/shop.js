@@ -11,22 +11,20 @@ export default function Shop(props) {
   const [userScore, setUserScore] = useState(0)
   const [loadingId, setLoadingId] = useState(null)
 
-  // 邀请系统相关状态
   const [myCode, setMyCode] = useState('')
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [inviteInput, setInviteInput] = useState('')
   const [submittingCode, setSubmittingCode] = useState(false)
+  
+  // 🌟 控制签到按钮的防抖加载状态
+  const [isSigningIn, setIsSigningIn] = useState(false)
 
-  // 🌟 核心修复：前端不再自行生成邀请码，而是交由后端 API 处理并入库
   useEffect(() => {
     if (isLoaded && isSignedIn && user) {
       const metadata = user.publicMetadata || {}
-
-      // 1. 读取当前积分
       const currentScore = metadata.score !== undefined ? metadata.score : 0
       setUserScore(parseInt(currentScore.toString() || '0', 10))
 
-      // 2. 读取邀请码（如果有就直接用，没有就请求后端生成并永久保存）
       const existingCode = metadata.myInviteCode
       if (!existingCode) {
         fetch('/api/init-invite', { method: 'POST' })
@@ -34,7 +32,6 @@ export default function Shop(props) {
           .then(data => {
             if (data.code) {
               setMyCode(data.code)
-              // 关键步：刷新本地的用户缓存，让前端感知到 publicMetadata 已经更新
               user.reload()
             }
           })
@@ -45,10 +42,34 @@ export default function Shop(props) {
     }
   }, [isLoaded, isSignedIn, user])
 
-  // 是否已经填写过邀请码
   const hasReferred = !!user?.publicMetadata?.referredBy
 
-  // 处理资源兑换扣分
+  // 🌟 每日签到逻辑：全面对接 check-in.ts 后端
+  const handleSignIn = async () => {
+    if (!isSignedIn) {
+      alert('请先登录账号，才能参与每日签到哦！')
+      return
+    }
+    setIsSigningIn(true)
+    try {
+      const res = await fetch('/api/check-in', { method: 'POST' })
+      const data = await res.json()
+      
+      if (res.ok) {
+        alert(`🎉 ${data.message}`)
+        setUserScore(data.score) // ⚡ 安全对齐后端返回的 score 独立资产总额
+        user.reload()            // 同步刷新本地 Clerk 缓存
+      } else {
+        alert(`⚠️ ${data.error || '签到失败'}`)
+      }
+    } catch (err) {
+      alert('网络异常，请重试')
+    } finally {
+      setIsSigningIn(false)
+    }
+  }
+
+  // 积分兑换商品逻辑
   const handleRedeem = async (product) => {
     if (!isSignedIn) {
       alert('请先登录账号后再进行资源兑换！')
@@ -85,12 +106,16 @@ export default function Shop(props) {
     }
   }
 
+  // 复制邀请码逻辑
   const handleCopyCode = () => {
     if (!isSignedIn) {
       alert('请先登录账号，才能生成并复制您的专属邀请码哦！')
       return
     }
-    if (!myCode) return
+    if (!myCode) {
+      alert('⚠️ 您的专属邀请码还在生成中或获取失败，请刷新页面重试。')
+      return
+    }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(myCode)
       alert(`📋 你的专属邀请码【${myCode}】已复制！发给好友注册即可赚取 100 积分！`)
@@ -99,6 +124,7 @@ export default function Shop(props) {
     }
   }
 
+  // 开启填写验证码模态框
   const handleOpenInviteModal = () => {
     if (!isSignedIn) {
       alert('请先登录账号，再来激活 60 积分的迎新奖励！')
@@ -107,6 +133,7 @@ export default function Shop(props) {
     setShowInviteModal(true)
   }
 
+  // 提交绑定好友的邀请码
   const handleSubmitCode = async () => {
     if (inviteInput.trim().length !== 6) {
       alert('请输入标准的6位邀请码')
@@ -137,14 +164,25 @@ export default function Shop(props) {
 
   return (
     <LayoutBase {...props}>
-      <div className="w-full max-w-6xl mx-auto px-2 py-4">
+      <div className="w-full max-w-6xl mx-auto px-4 py-6">
 
+        {/* 顶部控制面板核心区域 */}
         <div className="bg-white dark:bg-neutral-800 rounded-2xl p-5 shadow-sm mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border border-gray-100 dark:border-neutral-700">
           <div>
             <h1 className="text-xl font-bold">积分福利商店</h1>
             <p className="text-xs text-gray-400">使用您的积分兑换资源</p>
 
             <div className="flex flex-wrap gap-2 mt-3">
+              {/* 🌟 绿色每日签到按钮（已接入防抖） */}
+              <button 
+                onClick={handleSignIn}
+                disabled={isSigningIn}
+                className="bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-300 text-white text-[11px] px-3 py-1.5 rounded-xl font-bold transition-all active:scale-95 shadow-sm flex items-center gap-1"
+              >
+                <i className="fas fa-calendar-check"></i> {isSigningIn ? '正在签到...' : '每日签到'}
+              </button>
+
+              {/* 邀请码分享按钮 */}
               <button 
                 onClick={handleCopyCode}
                 className="bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white text-[11px] px-3 py-1.5 rounded-xl font-bold transition-all active:scale-95 shadow-sm flex items-center gap-1"
@@ -152,6 +190,7 @@ export default function Shop(props) {
                 <i className="fas fa-share-alt"></i> 邀请赚积分 {isSignedIn && myCode ? `(我的码: ${myCode})` : ''}
               </button>
 
+              {/* 激活新人积分奖励按钮 */}
               {!hasReferred && (
                 <button 
                   onClick={handleOpenInviteModal}
@@ -163,22 +202,27 @@ export default function Shop(props) {
             </div>
           </div>
 
+          {/* 右侧资产总额直观呈现 */}
           <div className="bg-blue-50 dark:bg-blue-950/40 px-5 py-2.5 rounded-xl text-right w-full md:w-auto flex md:flex-col justify-between md:justify-center items-center md:items-end">
-            <span className="text-xs text-blue-600 block">我的可用资产</span>
-            <span className="text-2xl font-black text-blue-600">{isSignedIn ? userScore : '0'} <span className="text-xs">分</span></span>
+            <span className="text-xs text-blue-600 dark:text-blue-400 block">我的可用资产</span>
+            <span className="text-2xl font-black text-blue-600 dark:text-blue-400">{isSignedIn ? userScore : '0'} <span className="text-xs">分</span></span>
           </div>
         </div>
 
+        {/* 下方网格商品渲染 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {products.map(product => (
-            <div key={product.id} className="bg-white dark:bg-neutral-800 rounded-2xl border p-4 shadow-sm flex flex-col gap-3">
-              <div className="aspect-[16/10] bg-gray-100 dark:bg-neutral-900 rounded-lg overflow-hidden">
-                {product.cover && <img src={product.cover} className="w-full h-full object-cover" />}
+            <div key={product.id} className="bg-white dark:bg-neutral-800 rounded-2xl border border-gray-100 dark:border-neutral-700 p-4 shadow-sm flex flex-col gap-3 justify-between">
+              <div>
+                <div className="aspect-[16/10] bg-gray-100 dark:bg-neutral-900 rounded-lg overflow-hidden mb-2">
+                  {product.cover && <img src={product.cover} alt={product.name} className="w-full h-full object-cover" />}
+                </div>
+                <h3 className="font-bold text-sm line-clamp-2 h-10 dark:text-neutral-200">{product.name}</h3>
               </div>
-              <h3 className="font-bold text-sm line-clamp-2 h-10">{product.name}</h3>
               <button 
                 onClick={() => handleRedeem(product)}
-                className="w-full py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-all"
+                disabled={loadingId === product.id}
+                className="w-full py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 disabled:bg-blue-400 transition-all"
               >
                 {loadingId === product.id ? '处理中...' : `${product.cost} 积分兑换`}
               </button>
@@ -191,8 +235,9 @@ export default function Shop(props) {
         )}
       </div>
 
+      {/* 引路人邀请奖励激活模态框 */}
       {showInviteModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-neutral-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-neutral-700 text-center relative">
             <button 
               onClick={() => setShowInviteModal(false)}
