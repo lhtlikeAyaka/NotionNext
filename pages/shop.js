@@ -1,3 +1,4 @@
+// 文件路径：pages/shop.js
 import { useState, useEffect } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { LayoutBase } from '@/themes/nav'
@@ -15,7 +16,7 @@ export default function Shop(props) {
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [inviteInput, setInviteInput] = useState('')
   const [submittingCode, setSubmittingCode] = useState(false)
-  
+
   // 🌟 控制签到按钮的防抖加载状态
   const [isSigningIn, setIsSigningIn] = useState(false)
 
@@ -27,7 +28,8 @@ export default function Shop(props) {
 
       const existingCode = metadata.myInviteCode
       if (!existingCode) {
-        fetch('/api/init-invite', { method: 'POST' })
+        // ⚡ 核心对齐：统一改用合体接口 /api/invite 进行初始化生成
+        fetch('/api/invite', { method: 'POST' })
           .then(res => res.json())
           .then(data => {
             if (data.code) {
@@ -54,7 +56,7 @@ export default function Shop(props) {
     try {
       const res = await fetch('/api/check-in', { method: 'POST' })
       const data = await res.json()
-      
+
       if (res.ok) {
         alert(`🎉 ${data.message}`)
         setUserScore(data.score) // ⚡ 安全对齐后端返回的 score 独立资产总额
