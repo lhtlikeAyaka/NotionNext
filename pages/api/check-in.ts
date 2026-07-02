@@ -9,13 +9,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const client = await clerkClient()
     const user = await client.users.getUser(userId)
-    
+
     // ⚡ 核心修复：全面对齐最新架构，统一从 score 字段读取独立账户总资产
     const metadata = user.publicMetadata as { score?: string | number; lastCheckIn?: string }
 
     const currentScore = parseInt(metadata.score?.toString() || '0', 10)
     const lastCheckIn = metadata.lastCheckIn || ''
-    const today = new Date().toISOString().split('T')[0]
+
+    // 🌟 时区修复：强制转换为北京时间 (UTC+8) 的 YYYY-MM-DD，确保每天零点准时重置
+    const now = new Date()
+    const today = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().split('T')[0]
 
     if (lastCheckIn === today) {
       return res.status(400).json({ error: '今日已签到，明天再来吧！' })
@@ -26,7 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // 执行签到加 10 分
     const newScore = currentScore + 10
-    
+
     // 同步更新回 Clerk 数据库，使用过滤后的 restMetadata
     await client.users.updateUserMetadata(userId, {
       publicMetadata: {
