@@ -1,5 +1,4 @@
-import { getAuth } from '@clerk/nextjs/server'
-import { clerkClient } from '@clerk/nextjs'
+import { getAuth, clerkClient } from '@clerk/nextjs/server' // 🌟 修复 1：统一从 server 导出
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end()
@@ -8,24 +7,26 @@ export default async function handler(req, res) {
     const { userId } = getAuth(req)
     if (!userId) return res.status(401).json({ error: '未登录' })
 
-    // 获取该用户最新的数据
-    const user = await clerkClient.users.getUser(userId)
-    const metadata = user.publicMetadata
+    // 🌟 修复 2：兼容 Clerk 新老版本（V5 是函数，V4 是对象）
+    const client = typeof clerkClient === 'function' ? await clerkClient() : clerkClient
 
-    // 如果数据库里已经有了，直接返回，不再重复生成
+    const user = await client.users.getUser(userId)
+    const metadata = user.publicMetadata || {}
+
+    // 如果数据库已有邀请码，直接返回
     if (metadata.myInviteCode) {
       return res.status(200).json({ code: metadata.myInviteCode })
     }
 
-    // 如果没有，生成新的 6 位专属短码
+    // 后端安全生成随机 6 位码
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
     let code = ''
     for (let i = 0; i < 6; i++) {
       code += chars.charAt(Math.floor(Math.random() * chars.length))
     }
 
-    // 🔒 核心：使用后端管理员权限，安全写入 Clerk 数据库
-    await clerkClient.users.updateUserMetadata(userId, {
+    // 调用后端管理员权限修改用户元数据
+    await client.users.updateUserMetadata(userId, {
       publicMetadata: {
         myInviteCode: code
       }
