@@ -1,4 +1,3 @@
-// 文件路径：pages/api/invite.js
 import { getAuth, clerkClient } from '@clerk/nextjs/server'
 
 export default async function handler(req, res) {
@@ -12,25 +11,22 @@ export default async function handler(req, res) {
     const { inviteCode } = req.body || {}
 
     // =================================================================
-    // ⚡ 核心分支一：没有传 inviteCode -> 执行【初始化/获取自己的邀请码】
+    // ⚡ 分支一：没有传 inviteCode -> 执行【初始化/获取自己的邀请码】
     // =================================================================
     if (!inviteCode) {
       const user = await client.users.getUser(userId)
       const metadata = user.publicMetadata || {}
 
-      // 如果已有邀请码，直接返回
       if (metadata.myInviteCode) {
         return res.status(200).json({ code: metadata.myInviteCode })
       }
 
-      // 后端安全生成随机 6 位码
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
       let code = ''
       for (let i = 0; i < 6; i++) {
         code += chars.charAt(Math.floor(Math.random() * chars.length))
       }
 
-      // 🌟 增量更新：使用 ...metadata 继承 score 等其他资产，防止数据被冲掉
       await client.users.updateUserMetadata(userId, {
         publicMetadata: {
           ...metadata,
@@ -42,11 +38,10 @@ export default async function handler(req, res) {
     }
 
     // =================================================================
-    // ⚡ 核心分支二：传了 inviteCode -> 执行【校验并绑定好朋友的邀请码】
+    // ⚡ 分支二：传了 inviteCode -> 执行【校验并绑定好朋友的邀请码】
     // =================================================================
     const cleanInviteCode = inviteCode.trim().toUpperCase()
     
-    // 获取当前填码人的信息
     const currentUser = await client.users.getUser(userId)
     const currentMetadata = currentUser.publicMetadata || {}
 
@@ -54,21 +49,44 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: '您已经激活过迎新奖励，无法重复绑定' })
     }
 
+    // 🎯 对应图二：本地直接比对，拦截速度极快
     if (currentMetadata.myInviteCode === cleanInviteCode) {
       return res.status(400).json({ error: '不能填写自己的专属邀请码哦！' })
     }
 
-    // 🌟 核心修复：利用 Clerk 的 query 参数精确检索整个数据库，彻底解决 getUserList() 分页漏人的惊天巨坑
-    const usersResponse = await client.users.getUserList({
-      query: cleanInviteCode, 
-      limit: 5
-    })
+    // 🌟 核心修复图一：利用 while 循环自动翻页扫描 Clerk 整个用户池，揪出真正的邀请人
+    let inviter = null
+    let limit = 100 // 每页调取 100 条
+    let offset = 0
+    let hasMore = true
 
-    // 再次精准核对
-    const inviter = usersResponse.data.find(u => u.publicMetadata?.myInviteCode === cleanInviteCode)
+    while (hasMore) {
+      const usersResponse = await client.users.getUserList({
+        limit: limit,
+        offset: offset
+      })
 
+      const users = usersResponse.data || []
+      if (users.length === 0) {
+        hasMore = false
+        break
+      }
+
+      // 在当前页的用户中，精准排查匹配自定义元数据邀请码的人
+      inviter = users.find(u => u.publicMetadata?.myInviteCode === cleanInviteCode)
+      if (inviter) {
+        break // 找到了，直接断开循环
+      }
+
+      // 没找到则继续推移游标，查下一页
+      offset += limit
+      if (users.length < limit) {
+        hasMore = false
+      }
+    }
+
+    // 🎯 对应图一：只有当把全量用户都翻了个底朝天还没找到时，才提示不存在
     if (!inviter) {
-      // 🎯 对应图片 87617_2.jpg 上的报错源头，现在有了 query 检索，只要存在就绝对能找到了！
       return res.status(400).json({ error: '该邀请码不存在，请核对后再试' })
     }
 
