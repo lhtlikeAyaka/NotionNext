@@ -1,75 +1,85 @@
 import { getAuth, clerkClient } from '@clerk/nextjs/server'
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' })
-  }
-
-  // 1. 拦截未登录用户
-  const { userId } = getAuth(req)
-  if (!userId) {
-    return res.status(401).json({ error: '请先登录账号后再进行兑换' })
-  }
-
-  const { productId } = req.body
-  if (!productId) {
-    return res.status(400).json({ error: '无效的商品凭证' })
-  }
-
-  const databaseId = process.env.NOTION_SHOP_DB_ID
-  const token = process.env.NOTION_SECRET // 统一对接标准的集成的密钥变量名
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
   try {
-    // 2. 仅在后端请求 Notion 获取该特定商品的密文属性
+    const { userId } = getAuth(req)
+    if (!userId) return res.status(401).json({ error: '请先登录' })
+
+    const { productId } = req.body
+    if (!productId) return res.status(400).json({ error: '商品ID不能为空' })
+
+    const client = typeof clerkClient === 'function' ? await clerkClient() : clerkClient
+    const user = await client.users.getUser(userId)
+    const metadata = user.publicMetadata || {}
+    const currentScore = parseInt(metadata.score?.toString() || '0', 10)
+
+    // 1. 从 Notion 数据库获取该商品的完整详情
+    const databaseId = process.env.NOTION_SHOP_DB_ID
+    const token = process.env.NOTION_SECRET 
+    
+    if (!databaseId || !token) {
+      return res.status(500).json({ error: '后台配置错误，缺少 Notion 凭证' })
+    }
+
     const notionRes = await fetch(`https://api.notion.com/v1/pages/${productId}`, {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Notion-Version': '2022-06-28'
+      headers: { 
+        'Authorization': `Bearer ${token}`, 
+        'Notion-Version': '2022-06-28' 
       }
     })
 
-    if (!notionRes.ok) {
-      return res.status(404).json({ error: '该商品在数据库中已失效或被删除' })
-    }
-
+    if (!notionRes.ok) return res.status(404).json({ error: '未找到该资源商品' })
     const pageData = await notionRes.json()
     const props = pageData.properties
+
+    const name = props.Name?.title[0]?.plain_text || props.名称?.title[0]?.plain_text || '未知资源'
+    const cost = props.Cost?.number || props.积分?.number || 0
     
-    // 上架安全性验证
-    if (props.Status?.select?.name !== '已上架') {
-      return res.status(400).json({ error: '该资源目前处于下架维护状态' })
-    }
+    // 🌟 提取兑换核心内容：优先支持 Notion 的 URL 链接字段，没有则取文本字段
+    const content = props.Link?.url || props.链接?.url || props.Content?.rich_text[0]?.plain_text || '暂无兑换卡密内容'
 
-    const cost = props.Cost?.number || 0
-    const link = props.Link?.url
-
-    if (!link) {
-      return res.status(500).json({ error: '掌柜暂未给该商品配置下载地址，请联系管理员补档' })
-    }
-
-    // 3. 读取该用户在 Clerk 独立空间内的总资产（已修正为 score）
-    const client = await clerkClient()
-    const user = await client.users.getUser(userId)
-    const currentScore = parseInt(user.publicMetadata?.score || '0', 10)
-
+    // 2. 安全性校验：检测积分是否足够
     if (currentScore < cost) {
-      return res.status(400).json({ error: `您的积分不足！兑换需要 ${cost} 分，当前仅有 ${currentScore} 分。` })
+      return res.status(400).json({ error: '您的资产积分不足' })
     }
 
-    // 4. 资产足够，执行扣分并同步更新回 Clerk 数据库
+    // 3. 计算新资产并追加历史记录
     const newScore = currentScore - cost
+    const history = metadata.history || []
+    
+    // 构建一条崭新的历史记录
+    const newRecord = {
+      id: productId,
+      name: name,
+      content: content,
+      cost: cost,
+      date: new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+    }
+    
+    // 🌟 增量合并，并限制最多保留最近 50 条记录防止 Clerk 4KB 空间撑爆
+    const updatedHistory = [newRecord, ...history].slice(0, 50)
+
     await client.users.updateUserMetadata(userId, {
       publicMetadata: {
-        ...user.publicMetadata,
-        score: newScore // 🌟 关键：扣分写入正确的 score 字段
+        ...metadata,
+        score: newScore,
+        history: updatedHistory
       }
     })
 
-    // 5. 将受保护的真实资源 Link 和最新剩余积分返回给前端
-    return res.status(200).json({ message: '兑换成功', link, score: newScore })
+    // 4. 将内容直接吐给前端，用于弹窗直观展示
+    return res.status(200).json({ 
+      success: true, 
+      score: newScore, 
+      content: content,
+      name: name
+    })
+
   } catch (error) {
-    console.error('Redeem Backend Core Error:', error)
-    return res.status(500).json({ error: '商店核心服务异常，请联系站长修复' })
+    console.error('Redeem API Error:', error)
+    return res.status(500).json({ error: '服务器内部错误' })
   }
 }
