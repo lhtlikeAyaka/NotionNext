@@ -17,9 +17,16 @@ export default function Shop(props) {
   const [submittingCode, setSubmittingCode] = useState(false)
   const [isSigningIn, setIsSigningIn] = useState(false)
 
-  // 🌟 新增控制状态
-  const [redeemedResult, setRedeemedResult] = useState(null) // 存放当前刚刚兑换成功的内容
-  const [showHistoryModal, setShowHistoryModal] = useState(false) // 控制历史记录弹窗
+  const [redeemedResult, setRedeemedResult] = useState(null) 
+  const [showHistoryModal, setShowHistoryModal] = useState(false)
+
+  // 🌟 🎯 修复核心一：为 NotionNext 自定义页面手动构建标准的 meta 页面元数据，防止 LayoutBase 刷新强刷时抛出 Undefined 崩溃
+  const meta = {
+    title: `积分福利商店 | ${siteConfig('TITLE') || BLOG.TITLE || ''}`,
+    description: '使用您的积分兑换资源',
+    slug: 'shop',
+    type: 'page'
+  }
 
   useEffect(() => {
     if (isLoaded && isSignedIn && user) {
@@ -45,8 +52,9 @@ export default function Shop(props) {
   }, [isLoaded, isSignedIn, user])
 
   const hasReferred = !!user?.publicMetadata?.referredBy
-  // 🌟 从 Clerk 元数据中直读历史记录列表
-  const redemptionHistory = user?.publicMetadata?.history || []
+  
+  // 🌟 🎯 修复核心二：加入 Array.isArray 严格防线，杜绝 Clerk 刷新加载中或类型对不上时导致下面的 .map() 触发致命错误
+  const redemptionHistory = Array.isArray(user?.publicMetadata?.history) ? user.publicMetadata.history : []
 
   // 每日签到逻辑
   const handleSignIn = async () => {
@@ -72,7 +80,7 @@ export default function Shop(props) {
     }
   }
 
-  // 🌟 优化后的积分兑换商品逻辑
+  // 积分兑换商品逻辑
   const handleRedeem = async (product) => {
     if (!isSignedIn) {
       alert('请先登录账号后再进行资源兑换！')
@@ -95,8 +103,7 @@ export default function Shop(props) {
 
       if (res.ok) {
         setUserScore(data.score)
-        user.reload() // 刷新缓存以同步历史记录
-        // 🌟 关键改动：不再执行 window.open，而是直接塞进状态里用于弹窗展示兑换内容
+        user.reload() 
         setRedeemedResult({ name: data.name, content: data.content })
       } else {
         alert(data.error || '兑换失败')
@@ -155,7 +162,8 @@ export default function Shop(props) {
   }
 
   return (
-    <LayoutBase {...props}>
+    // 🌟 🎯 修复核心三：显式将 meta 塞入外壳组件中，全面护航页面刷新渲染安全
+    <LayoutBase meta={meta} {...props}>
       <div className="w-full max-w-6xl mx-auto px-4 py-6">
 
         {/* 顶部控制面板核心区域 */}
@@ -179,7 +187,6 @@ export default function Shop(props) {
                 <i className="fas fa-share-alt"></i> 邀请赚积分 {isSignedIn && myCode ? `(我的码: ${myCode})` : ''}
               </button>
 
-              {/* 🌟 新增：历史兑换记录查看按钮 */}
               {isSignedIn && (
                 <button 
                   onClick={() => setShowHistoryModal(true)}
@@ -230,7 +237,7 @@ export default function Shop(props) {
         {products.length === 0 && <div className="text-center py-20 text-gray-400">货架暂无资源...</div>}
       </div>
 
-      {/* 🌟 模态框一：兑换成功后“直接显示兑换内容”弹窗 */}
+      {/* 模态框一：兑换成功直显弹窗 */}
       {redeemedResult && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className="bg-white dark:bg-neutral-800 w-full max-w-md rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-neutral-700 relative text-center">
@@ -265,7 +272,7 @@ export default function Shop(props) {
         </div>
       )}
 
-      {/* 🌟 模态框二：用户历史兑换记录查看面板 */}
+      {/* 模态框二：用户历史兑换记录查看面板 */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-neutral-800 w-full max-w-lg h-[80vh] rounded-2xl p-6 shadow-2xl border border-gray-100 dark:border-neutral-700 flex flex-col justify-between relative">
@@ -281,7 +288,6 @@ export default function Shop(props) {
               <h3 className="text-md font-bold dark:text-white">我的兑换历史记录</h3>
             </div>
 
-            {/* 列表滚动渲染区 */}
             <div className="flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar">
               {redemptionHistory.length === 0 ? (
                 <div className="text-center py-24 text-xs text-gray-400">您还没有兑换过任何资源哦...</div>
