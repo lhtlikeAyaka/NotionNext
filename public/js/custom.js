@@ -1,9 +1,6 @@
 (function() {
     function injectAnalyticsBridge() {
-        
         if (typeof window !== 'undefined' && window.AnalyticsWebInterface) {
-            
-            
             window.gtag = function(command, eventName, eventParams) {
                 if (command === 'event') {
                     var paramsStr = eventParams ? JSON.stringify(eventParams) : "{}";
@@ -11,7 +8,7 @@
                 }
             };
             
-window.dataLayer = window.dataLayer || [];
+            window.dataLayer = window.dataLayer || [];
             if (!window.dataLayer.hasBridgeHooked) {
                 var originalPush = window.dataLayer.push;
                 window.dataLayer.push = function() {
@@ -29,31 +26,31 @@ window.dataLayer = window.dataLayer || [];
         }
     }
 
-if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
         setInterval(injectAnalyticsBridge, 1000);
         injectAnalyticsBridge();
     }
 })();
-<script type="module">
-  // Import the functions you need from the SDKs you need
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
 
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-  const firebaseConfig = {
-    apiKey: "AIzaSyB2IRqmq0ZGu4xFIMK2ij6sOBnM8UjYFGo",
-    authDomain: "notionnext-fa36a.firebaseapp.com",
-    projectId: "notionnext-fa36a",
-    storageBucket: "notionnext-fa36a.firebasestorage.app",
-    messagingSenderId: "758537767817",
-    appId: "1:758537767817:web:d9a999ae2111db34c02f58",
-    measurementId: "G-5DJB70VWDJ"
-  };
+(async function initFirebase() {
+    try {
+        const { initializeApp } = await import("https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js");
+        const { getAnalytics } = await import("https://www.gstatic.com/firebasejs/12.14.0/firebase-analytics.js");
 
-  // Initialize Firebase
-  const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
-</script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyB2IRqmq0ZGu4xFIMK2ij6sOBnM8UjYFGo",
+            authDomain: "notionnext-fa36a.firebaseapp.com",
+            projectId: "notionnext-fa36a",
+            storageBucket: "notionnext-fa36a.firebasestorage.app",
+            messagingSenderId: "758537767817",
+            appId: "1:758537767817:web:d9a999ae2111db34c02f58",
+            measurementId: "G-5DJB70VWDJ"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        console.log("Firebase Analytics 初始化成功！");
+    } catch (error) {
+        console.error("Firebase 初始化失败:", error);
+    }
+})();
