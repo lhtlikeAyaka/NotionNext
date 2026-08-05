@@ -6,11 +6,7 @@
  * 开启方式 在blog.config.js 将主题配置为 `NAV`
  */
 
-import Comment from '@/components/Comment'
-import { AdSlot } from '@/components/GoogleAdsense'
-import Live2D from '@/components/Live2D'
 import NotionIcon from '@/components/NotionIcon'
-import NotionPage from '@/components/NotionPage'
 import { siteConfig } from '@/lib/config'
 import { useGlobal } from '@/lib/global'
 import { isBrowser } from '@/lib/utils'
@@ -36,10 +32,52 @@ import PageNavDrawer from './components/PageNavDrawer'
 import TagItemMini from './components/TagItemMini'
 import TocDrawer from './components/TocDrawer'
 import TopNavBar from './components/TopNavBar'
+=======
+import { ArticleLock } from './components/ArticleLock'
+>>>>>>> upstream/main
 import CONFIG from './config'
 import { Style } from './style'
 
 const WWAds = dynamic(() => import('@/components/WWAds'), { ssr: false })
+const AdSlot = dynamic(() => import('@/components/GoogleAdsense').then(mod => mod.AdSlot), {
+  ssr: false
+})
+const Comment = dynamic(() => import('@/components/Comment'), { ssr: false })
+const Live2D = dynamic(() => import('@/components/Live2D'), { ssr: false })
+const NotionPage = dynamic(() => import('@/components/NotionPage'), {
+  ssr: true
+})
+const Announcement = dynamic(() => import('./components/Announcement'), { ssr: true })
+const BlogArchiveItem = dynamic(() => import('./components/BlogArchiveItem'), {
+  ssr: true
+})
+const BlogPostCard = dynamic(() => import('./components/BlogPostCard'), {
+  ssr: true
+})
+const BlogPostListAll = dynamic(() => import('./components/BlogPostListAll'), {
+  ssr: true
+})
+const CategoryItem = dynamic(() => import('./components/CategoryItem'), {
+  ssr: true
+})
+const FloatButtonCatalog = dynamic(
+  () => import('./components/FloatButtonCatalog'),
+  { ssr: true }
+)
+const Footer = dynamic(() => import('./components/Footer'), { ssr: false })
+const JumpToTopButton = dynamic(() => import('./components/JumpToTopButton'), {
+  ssr: false
+})
+const LogoBar = dynamic(() => import('./components/LogoBar'), { ssr: true })
+const MenuItem = dynamic(() => import('./components/MenuItem').then(mod => mod.MenuItem), {
+  ssr: true
+})
+const PageNavDrawer = dynamic(() => import('./components/PageNavDrawer'), { ssr: true })
+const TagItemMini = dynamic(() => import('./components/TagItemMini'), {
+  ssr: true
+})
+const TocDrawer = dynamic(() => import('./components/TocDrawer'), { ssr: true })
+const TopNavBar = dynamic(() => import('./components/TopNavBar'), { ssr: true })
 
 // 主题全局变量
 const ThemeGlobalNav = createContext()
