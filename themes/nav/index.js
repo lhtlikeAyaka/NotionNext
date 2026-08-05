@@ -32,9 +32,7 @@ import PageNavDrawer from './components/PageNavDrawer'
 import TagItemMini from './components/TagItemMini'
 import TocDrawer from './components/TocDrawer'
 import TopNavBar from './components/TopNavBar'
-=======
 import { ArticleLock } from './components/ArticleLock'
->>>>>>> upstream/main
 import CONFIG from './config'
 import { Style } from './style'
 
