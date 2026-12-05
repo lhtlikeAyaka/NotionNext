@@ -1,4 +1,5 @@
 import { siteConfig } from '@/lib/config'
+import { useGlobal } from '@/lib/global'
 import { isBrowser, loadExternalResource } from '@/lib/utils'
 import { useRouter } from 'next/router'
 import { useEffect } from 'react'
@@ -178,7 +179,7 @@ const logReadmoreState = (debug, contentId, stage) => {
  * 公众号导流插件（TechGrow）
  * @returns
  */
-const TechGrow = () => {
+const TechGrow = ({ lock } = {}) => {
   const router = useRouter()
   const qrcode = getFirstConfig(['TECH_GROW_QRCODE'], '请配置公众号二维码')
   const blogId = getFirstConfig(['TECH_GROW_BLOG_ID'])
@@ -206,6 +207,9 @@ const TechGrow = () => {
   const debug = getFirstConfig(['TECH_GROW_DEBUG'], false)
   // 是否允许移动端场景（如果配置不存在则默认允许，避免误拦截）
   const allowMobile = getFirstConfig(['TECH_GROW_ALLOW_MOBILE'], true)
+
+  // 登录信息
+  const { isLoaded, isSignedIn } = useGlobal()
 
   // fuwari 侧栏公告也会渲染 NotionPage，优先限定在正文区域初始化
   const getArticleRoot = () => document.getElementById('article-wrapper')
@@ -243,6 +247,8 @@ const TechGrow = () => {
   const waitForContentReady = () =>
     new Promise(resolve => {
       let attempts = 0
+      // Password 解锁后，内容容器子元素出现可能有延迟；
+      // 这里适当拉长轮询窗口以提升稳定性（避免“解锁后不再触发初始化”）。
       const maxAttempts = 60
       const timer = setInterval(() => {
         const target = getScopedContentNode()
@@ -403,7 +409,25 @@ const TechGrow = () => {
       return
     }
 
-    if (isBrowser && blogId) {
+    if (isSignedIn) {
+      // 用户已登录免检
+      console.log('用户已登录，放行')
+      return
+    }
+
+    // if (process.env.NODE_ENV === 'development') {
+    //   // 开发环境免检
+    //   console.log('开发环境:屏蔽Readmore')
+    //   return
+    // }
+
+    // 文章密码锁定时，页面内容容器可能暂时为空；
+    // 延后到锁状态解除后再尝试初始化，避免初始化失败后“不会再触发”。
+    if (lock) {
+      return
+    }
+
+    if (isBrowser && blogId && !isSignedIn) {
       toggleTocItems(true) // 禁止目录项的点击
       // 检查是否已加载
       const readMoreWrap = getScopedReadmoreWrapper()
@@ -411,7 +435,7 @@ const TechGrow = () => {
         loadReadmore()
       }
     }
-  }, [router, id])
+  }, [isLoaded, router, id, lock])
 
   return <></>
 }

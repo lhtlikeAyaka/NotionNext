@@ -1,19 +1,42 @@
+import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { checkStrIsNotionId, getLastPartOfUrl } from '@/lib/utils'
 import { idToUuid } from 'notion-utils'
 import BLOG from './blog.config'
 
+/**
+ * Clerk 身份验证中间件
+ */
 export const config = {
-  // 静态资源白名单，避免被中间件拦截
-  matcher: ['/((?!.*\\..*|_next|/auth).*)', '/', '/(api|trpc)(.*)']
+  // 这里设置白名单，防止静态资源被拦截
+  matcher: ['/((?!.*\\..*|_next|/sign-in|/auth).*)', '/', '/(api|trpc)(.*)']
 }
 
+// 限制登录访问的路由（在此处精准追加高级资源拦截规则）
+const isTenantRoute = createRouteMatcher([
+  '/user/organization-selector(.*)',
+  '/user/orgid/(.*)',
+  '/dashboard',
+  '/dashboard/(.*)',
+  '/premium(.*)',           // 👈 规则1：拦截所有以 /premium 开头的路由
+  '/(.*)premium(.*)'        // 👈 规则2：拦截任意自定义链接 slug 中包含 premium 关键字的页面
+])
+
+// 限制权限访问的路由
+const isTenantAdminRoute = createRouteMatcher([
+  '/admin/(.*)/memberships',
+  '/admin/(.*)/domain'
+])
+
 /**
- * UUID 文章地址重定向
+ * 没有配置权限相关功能的返回
  * @param req
+ * @param ev
  * @returns
  */
-export default async function middleware(req: NextRequest) {
+// eslint-disable-next-line @typescript-eslint/require-await, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
+const noAuthMiddleware = async (req: NextRequest, ev: any) => {
+  // 如果没有配置 Clerk 相关环境变量，返回一个默认响应或者继续处理请求
   if (BLOG['UUID_REDIRECT']) {
     let redirectJson: Record<string, string> = {}
     try {
@@ -39,3 +62,30 @@ export default async function middleware(req: NextRequest) {
   }
   return NextResponse.next()
 }
+/**
+ * 鉴权中间件
+ */
+const authMiddleware = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+  ? clerkMiddleware((auth, req) => {
+      // 处理 /dashboard 路由以及 premium 核心资源的登录保护
+      // 放弃原厂硬编码本地跳转，改用 Clerk 官方自适应拦截器，登录后自动回跳
+      if (isTenantRoute(req)) {
+        auth().protect()
+      }
+
+      // 处理管理员相关权限保护
+      if (isTenantAdminRoute(req)) {
+        auth().protect(has => {
+          return (
+            has({ permission: 'org:sys_memberships:manage' }) ||
+            has({ permission: 'org:sys_domains_manage' })
+          )
+        })
+      }
+
+      // 默认继续处理请求
+      return NextResponse.next()
+    })
+  : noAuthMiddleware
+
+export default authMiddleware

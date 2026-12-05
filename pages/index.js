@@ -88,7 +88,9 @@ export async function getStaticProps(req) {
     const previewLimit = pLimit(
       siteConfig('POST_PREVIEW_CONCURRENCY', 5, props?.NOTION_CONFIG)
     )
-    const previewTargets = props.posts.slice(0, POST_PREVIEW_MAX_COUNT)
+    const previewTargets = props.posts.filter(
+      post => !post.password || post.password === ''
+    ).slice(0, POST_PREVIEW_MAX_COUNT)
     await Promise.all(
       previewTargets.map(post =>
         previewLimit(async () => {
